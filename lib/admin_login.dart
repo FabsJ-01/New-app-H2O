@@ -218,7 +218,7 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
         height: double.infinity,
         decoration: const BoxDecoration(
           image: DecorationImage(
-            image: AssetImage('assets/images/bgAdminlgn.jpg'),
+            image: AssetImage('assets/images/bgAdminlgn.png'),
             fit: BoxFit.cover,
             colorFilter: ColorFilter.mode(
               Color(0x990F2027), // Dark professional gradient overlay

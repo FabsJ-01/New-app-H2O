@@ -48,24 +48,26 @@ class _DispenseLogsPageState extends State<DispenseLogsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final bool isCompact = MediaQuery.of(context).size.width < 600;
+    final double outerPadding = isCompact ? 14 : 25;
+    final double titleFontSize = isCompact ? 22 : 28;
+
     return Scaffold(
       backgroundColor: const Color(0xFFF4F6F9),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(25),
+        padding: EdgeInsets.all(outerPadding),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               "Dispense Transactions Today",
-              style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+              style: TextStyle(fontSize: titleFontSize, fontWeight: FontWeight.bold),
             ),
             Text(
               "Date: ${DateFormat('MMMM dd, yyyy').format(DateTime.now())}",
-              style: const TextStyle(fontSize: 16, color: Colors.grey),
+              style: TextStyle(fontSize: isCompact ? 14 : 16, color: Colors.grey),
             ),
-            const SizedBox(height: 25),
-            
-            // Unang Stream: Kukunin ang listahan ng mga Vendos para makagawa ng Card kada isa
+            SizedBox(height: isCompact ? 16 : 25),
             StreamBuilder(
               stream: _dbRef.child('vendos').onValue,
               builder: (context, AsyncSnapshot<DatabaseEvent> vendoSnapshot) {
@@ -73,9 +75,14 @@ class _DispenseLogsPageState extends State<DispenseLogsPage> {
                   final dynamic rawVendos = vendoSnapshot.data!.snapshot.value;
                   List<Widget> clusterCards = [];
 
-                  // FIXED: Tinanggal ang maling `if` wrapper dito para hindi na mag-void error
                   rawDataToMap(rawVendos, (id, data) {
-                    clusterCards.add(_buildVendoLogsCard(id, data['name'] ?? "Unknown Vendo"));
+                    clusterCards.add(
+                      _buildVendoLogsCard(
+                        id,
+                        data['name'] ?? "Unknown Vendo",
+                        isCompact: isCompact,
+                      ),
+                    );
                   });
 
                   return Column(children: clusterCards);
@@ -89,38 +96,51 @@ class _DispenseLogsPageState extends State<DispenseLogsPage> {
     );
   }
 
-  // --- CARD KADA VENDO AT ANG LOGS NITO ---
-  Widget _buildVendoLogsCard(String vendoId, String vendoName) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 25),
-      elevation: 3,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header ng Card (Pangalan at ID ng Vendo)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
+  Widget _buildVendoLogsCard(String vendoId, String vendoName, {bool isCompact = false}) {
+  return Card(
+    margin: EdgeInsets.only(bottom: isCompact ? 16 : 25),
+    elevation: 3,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+    child: Padding(
+      padding: EdgeInsets.all(isCompact ? 14 : 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header ng Card (Pangalan at ID ng Vendo)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Text(
                   vendoName,
-                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.black87),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.blue.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    "ID: $vendoId",
-                    style: const TextStyle(fontSize: 12, color: Colors.blue, fontWeight: FontWeight.bold),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: isCompact ? 17 : 20,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.black87,
                   ),
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.blue.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  "ID: $vendoId",
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Colors.blue,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          // ... natitirang laman ng card
             const Divider(height: 30),
 
             // Ikalawang Stream: Pakikinggan ang 'dispense_logs' node sa Firebase
