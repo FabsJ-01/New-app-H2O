@@ -11,6 +11,7 @@ import 'profile_page.dart';
 import 'notification_scheduler.dart';
 import 'main.dart';
 import 'weekly_progress_page.dart';
+import 'customize_goal_page.dart';
 
 class Dashboard extends StatefulWidget {
   const Dashboard({super.key});
@@ -73,6 +74,42 @@ class _DashboardState extends State<Dashboard> with TickerProviderStateMixin {
       MaterialPageRoute(builder: (context) => const WeeklyProgressPage()),
     );
   }
+  void _openCustomizeGoalPage() {
+    final dohGoal = calculateDOHGoal(age, gender);
+    final activeUid = FirebaseAuth.instance.currentUser?.uid ?? localUid;
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => CustomizeGoalPage(
+          currentIntake: intakeDisplay,
+          currentGoal: dailyGoal,
+          dohGoal: dohGoal,
+          age: age,
+          gender: gender,
+          uid: activeUid,
+          notificationsEnabled: _notificationsEnabled,
+          onGoalChanged: (newGoal) async {
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.setDouble('custom_daily_goal', newGoal);
+            if (mounted) {
+              setState(() => dailyGoal = newGoal);
+            }
+          },
+          onIntakeLogged: (newIntake) {
+            if (mounted) {
+              setState(() => intakeDisplay = newIntake);
+            }
+          },
+          onNotificationToggled: (enabled) {
+            if (mounted) {
+              setState(() => _notificationsEnabled = enabled);
+            }
+          },
+        ),
+      ),
+    );
+  }
 
   Future<void> _sendNotification(String title, String body) async {
     if (!_notificationsEnabled) return;
@@ -94,6 +131,16 @@ class _DashboardState extends State<Dashboard> with TickerProviderStateMixin {
   final resolvedUid = (savedUid != null && savedUid.isNotEmpty)
       ? savedUid
       : ((user?.uid.isNotEmpty ?? false) ? user!.uid : null);
+
+final savedCustomGoal = prefs.getDouble('custom_daily_goal');
+setState(() {
+  intakeDisplay = prefs.getDouble('last_intake') ?? 0.0;
+  if (savedCustomGoal != null && savedCustomGoal > 0) {
+    dailyGoal = savedCustomGoal;
+  }
+  localUid = resolvedUid;
+  _notificationsEnabled = prefs.getBool('notifications_enabled') ?? true;
+});
 
   setState(() {
     intakeDisplay = prefs.getDouble('last_intake') ?? 0.0;
@@ -614,17 +661,32 @@ int _calculateAge(String birthdateStr) {
           String birthdateStr = data['birthdate']?.toString() ?? "";
           int calculatedAge = _calculateAge(birthdateStr);
 
-       setState(() {
-         intakeDisplay = double.tryParse(data['intake']?.toString() ?? "0") ?? 0;
-         pendingMl = double.tryParse(data['pending_ml']?.toString() ?? "0") ?? 0.0; // 👈 Idagdag ito
-         age = calculatedAge > 0 ? calculatedAge : (int.tryParse(data['age']?.toString() ?? "19") ?? 19);
-         gender = data['gender']?.toString() ?? "Male";
-         dailyGoal = calculateDOHGoal(age, gender);
-         _isPaused = data['is_paused'] == true;
-         _isMachineReady = data['is_dispensing'] == true;
-         start= data['coin_trigger'] == true; //+============================ 
+       final resolvedAge = calculatedAge > 0
+            ? calculatedAge
+            : (int.tryParse(data['age']?.toString() ?? "19") ?? 19);
+            final resolvedGender = data['gender']?.toString() ?? "Male";
+            final firebaseCustomGoal =
+                double.tryParse(data['custom_daily_goal']?.toString() ?? "");
+            
+            if (firebaseCustomGoal != null && firebaseCustomGoal > 0) {
+              await prefs.setDouble('custom_daily_goal', firebaseCustomGoal);
+            }
+            
+            final localCustomGoal = prefs.getDouble('custom_daily_goal');
+            final activeCustomGoal = (firebaseCustomGoal != null && firebaseCustomGoal > 0)
+                ? firebaseCustomGoal
+                : ((localCustomGoal != null && localCustomGoal > 0) ? localCustomGoal : null);
 
-       });
+            setState(() {
+              intakeDisplay = double.tryParse(data['intake']?.toString() ?? "0") ?? 0;
+              pendingMl = double.tryParse(data['pending_ml']?.toString() ?? "0") ?? 0.0;
+              age = resolvedAge;
+              gender = resolvedGender;
+              dailyGoal = activeCustomGoal ?? calculateDOHGoal(resolvedAge, resolvedGender);
+              _isPaused = data['is_paused'] == true;
+              _isMachineReady = data['is_dispensing'] == true;
+              start = data['coin_trigger'] == true;
+            });
 
           if (!_isFirstLoad && intakeDisplay > oldIntake) {
             if (mounted) {
@@ -917,34 +979,36 @@ int _calculateAge(String birthdateStr) {
 
                           const SizedBox(height: 20),
 
-                          // Progress info bar
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 10),
-                            decoration: BoxDecoration(
-                              color: primaryColor.withOpacity(0.08),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(Icons.info_outline_rounded,
-                                    size: 14, color: primaryColor),
-                                const SizedBox(width: 8),
-                                Flexible(
-                                  child: Text(
-                                    "DOH Goal for Age $age • ${dailyGoal.toInt()}ml/day",
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: primaryColor,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                          // Progress info bar (Tap to customize goal)
+InkWell(
+  borderRadius: BorderRadius.circular(12),
+  onTap: _openCustomizeGoalPage,
+  child: Container(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+    decoration: BoxDecoration(
+      color: primaryColor.withOpacity(0.08),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(Icons.tune_rounded, size: 14, color: primaryColor),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            "Goal: ${dailyGoal.toInt()}ml/day • Tap to customize",
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12,
+              color: primaryColor,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    ),
+  ),
+),
                         ],
                       ),
                     ),
